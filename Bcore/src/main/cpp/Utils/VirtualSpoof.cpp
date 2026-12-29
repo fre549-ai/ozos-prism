@@ -71,27 +71,27 @@ void rewrite(VkPhysicalDeviceProperties *props) {
     props->vendorID = 0x5143;  // Qualcomm
 }
 
-void my_vkProps(VkPhysicalDevice device, VkPhysicalDeviceProperties *props) {
+VKAPI_ATTR void VKAPI_CALL my_vkProps(VkPhysicalDevice device, VkPhysicalDeviceProperties *props) {
     orig_vkProps(device, props);
     rewrite(props);
 }
 
-void my_vkProps2(VkPhysicalDevice device, VkPhysicalDeviceProperties2 *props) {
+VKAPI_ATTR void VKAPI_CALL my_vkProps2(VkPhysicalDevice device, VkPhysicalDeviceProperties2 *props) {
     orig_vkProps2(device, props);
     rewrite(&props->properties);
 }
 
-void via_gipa_props(VkPhysicalDevice device, VkPhysicalDeviceProperties *props) {
+VKAPI_ATTR void VKAPI_CALL via_gipa_props(VkPhysicalDevice device, VkPhysicalDeviceProperties *props) {
     ptr_vkProps(device, props);
     rewrite(props);
 }
 
-void via_gipa_props2(VkPhysicalDevice device, VkPhysicalDeviceProperties2 *props) {
+VKAPI_ATTR void VKAPI_CALL via_gipa_props2(VkPhysicalDevice device, VkPhysicalDeviceProperties2 *props) {
     ptr_vkProps2(device, props);
     rewrite(&props->properties);
 }
 
-PFN_vkVoidFunction my_gipa(VkInstance instance, const char *name) {
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL my_gipa(VkInstance instance, const char *name) {
     PFN_vkVoidFunction real = orig_gipa(instance, name);
     if (!real || !name) return real;
     if (!strcmp(name, "vkGetPhysicalDeviceProperties")) {
