@@ -1,11 +1,9 @@
-# Ozos Prism 0.1
+# Ozos Prism 0.2
 
-Pronto no código: leitura da GPU/RAM/temperatura, estimativa de faixa gráfica,
-lista de jogos instalados, escolha de perfil Adreno (só salva) e ícone neon.
+DualSpace com troca de aparelho (modelo, chip e GPU em OpenGL ES e Vulkan).
 
-Falta: motor de DualSpace (virtualização de apps) e a troca da GPU vista pelo jogo.
+O APK é gerado na aba Actions (artefato `OzosPrism-apk`). Somente arm64.
 
-## Gerar o APK
-
-Envie o conteúdo desta pasta para um repositório no GitHub (incluindo `.github`).
-Na aba Actions, abra "Build APK" e baixe o artefato `OzosPrism-apk`.
+Motor: fork LamPPKK/NewBlackbox (commit 6e6d901, Apache 2.0, ver `LICENSE-NewBlackbox`).
+Modificações: envio de logs removido, troca de aparelho configurável no lugar do
+perfil fixo, e suporte a APKs divididos em apps clonados.
