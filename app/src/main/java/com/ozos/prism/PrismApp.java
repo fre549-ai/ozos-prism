@@ -9,10 +9,26 @@ import top.niunaijun.blackbox.app.configuration.ClientConfiguration;
 
 public class PrismApp extends Application {
     static final String PREFS = "ozos";
+    private boolean engineReady;
 
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        String process = Report.processName();
+        if (process.endsWith(":report")) return;
+        boolean main = process.equals(base.getPackageName());
+        if (main) Report.watch(base);
+        try {
+            startEngine(base);
+        } catch (Throwable error) {
+            Report.show(base, "Motor falhou ao iniciar", error);
+            return;
+        }
+        engineReady = true;
+        if (main) Report.catchCrashes(base);
+    }
+
+    private void startEngine(Context base) {
         // Lido aqui, antes do motor redirecionar o armazenamento do processo.
         int saved = base.getSharedPreferences(PREFS, MODE_PRIVATE).getInt("profile", 0);
         Profile profile = Profile.ALL[saved >= 0 && saved < Profile.ALL.length ? saved : 0];
@@ -43,6 +59,6 @@ public class PrismApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
-        BlackBoxCore.get().doCreate();
+        if (engineReady) BlackBoxCore.get().doCreate();
     }
 }

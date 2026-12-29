@@ -29,6 +29,7 @@ final class ParticlesView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        Report.drawn = true;
         long now = System.nanoTime();
         float seconds = last == 0 ? 0 : Math.min((now - last) / 1e9f, 0.05f);
         last = now;
