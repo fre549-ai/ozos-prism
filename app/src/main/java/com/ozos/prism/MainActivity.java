@@ -1,41 +1,36 @@
 package com.ozos.prism;
 
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.app.AlertDialog;
-import android.content.SharedPreferences;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
+import android.net.Uri;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import top.niunaijun.blackbox.BlackBoxCore;
-import top.niunaijun.blackbox.entity.pm.InstallResult;
-
 public class MainActivity extends Activity {
-    private static final int GREEN = 0xFF39FF88, ORANGE = 0xFFFF7A1A, PINK = 0xFFFF2BD6,
-            CYAN = 0xFF00F0FF, WHITE = 0xFFFFFFFF, GRAY = 0xFF9A9AA8, PANEL = 0xE6121218;
-    private static final int USER = 0;
+    private static final int GREEN = 0xFF39FF88, ORANGE = 0xFFFF7A1A, CYAN = 0xFF00F0FF;
+    private static final String INSTALL = "com.ozos.prism.INSTALL";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout page;
-    private List<ApplicationInfo> clones = new ArrayList<>();
-    private String selected;
+    private ApkProject project;
+    private String status = "Escolha um APK para começar.";
     private boolean busy;
 
     @Override
@@ -46,294 +41,175 @@ public class MainActivity extends Activity {
         frame.addView(new ParticlesView(this));
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
-        page = column();
-        page.setPadding(dp(16), dp(10), dp(16), dp(16));
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(20), dp(12), dp(20), dp(20));
         scroll.addView(page);
         frame.addView(scroll);
         setContentView(frame);
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        refresh();
-    }
-
-    @Override
-    protected void onDestroy() {
-        worker.shutdown();
-        super.onDestroy();
-    }
-
-    private void refresh() {
         render();
-        worker.execute(() -> {
-            try {
-                List<ApplicationInfo> list =
-                        BlackBoxCore.get().getInstalledApplications(0, USER);
-                runOnUiThread(() -> {
-                    clones = list;
-                    render();
-                });
-            } catch (RuntimeException e) {
-                toast("Motor não respondeu: " + e.getMessage());
-            }
-        });
-    }
-
-    private SharedPreferences prefs() {
-        return getSharedPreferences(PrismApp.PREFS, MODE_PRIVATE);
-    }
-
-    private Profile profile() {
-        int i = prefs().getInt("profile", 0);
-        return Profile.ALL[i >= 0 && i < Profile.ALL.length ? i : 0];
     }
 
     private void render() {
         page.removeAllViews();
-
-        LinearLayout bar = row();
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.face);
-        bar.addView(logo, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        TextView title = text("OZOS PRISM", 22, GREEN, true);
-        title.setShadowLayer(20, 0, 0, GREEN);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(tab("▶ Iniciar", v -> launch()));
-        bar.addView(tab("⬇ Adicionar", v -> addGame()));
-        bar.addView(tab("⚙ Perfil", v -> chooseProfile()));
-        bar.addView(tab("ⓘ Sobre", v -> about()));
-        page.addView(bar);
+        page.addView(logo, new LinearLayout.LayoutParams(-1, dp(90)));
+        page.addView(label("OZOS PRISM  •  APK LAB", 22, GREEN));
+        page.addView(label(status, 14, 0xFFFFFFFF));
+        if (busy) return;
 
-        ApplicationInfo game = current();
-        LinearLayout hero = panel(GREEN);
-        LinearLayout line = row();
-        LinearLayout names = column();
-        String label = game == null ? "Nenhum jogo" : label(game);
-        names.addView(text(label, 28, GREEN, true));
-        names.addView(text(busy ? "Clonando, aguarde..." : "Perfil: " + profile().name,
-                13, GRAY, false));
-        line.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView start = text(game == null ? "＋  ADICIONAR" : "🚀  INICIAR", 17, 0xFF04120A, true);
-        start.setBackground(shape(GREEN, GREEN));
-        start.setPadding(dp(28), dp(14), dp(28), dp(14));
-        start.setOnClickListener(v -> {
-            if (current() == null) addGame();
-            else launch();
-        });
-        line.addView(start);
-        hero.addView(line);
-        page.addView(hero, spaced(-1, 0));
-
-        LinearLayout cards = row();
-        cards.setGravity(Gravity.TOP);
-
-        LinearLayout games = panel(PINK);
-        games.addView(text("Jogos clonados", 16, WHITE, true));
-        if (clones.isEmpty()) games.addView(text("Nenhum ainda", 13, GRAY, false));
-        for (ApplicationInfo app : clones) {
-            TextView item = text("▸ " + label(app), 14,
-                    app.packageName.equals(selected) ? GREEN : WHITE, false);
-            item.setPadding(0, dp(8), 0, dp(8));
-            item.setOnClickListener(v -> {
-                selected = app.packageName;
+        button("1. ESCOLHER APK", CYAN, () -> startActivityForResult(
+                new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1));
+        if (project != null) {
+            button("2. DESBLOQUEAR FPS (60)", ORANGE, () -> {
+                int count = project.unlockFps();
+                status = count == 0 ? "Nenhum limite de FPS reconhecido. Edite manualmente."
+                        : count + " arquivo(s) alterado(s).";
                 render();
             });
-            item.setOnLongClickListener(v -> {
-                confirmRemove(app);
-                return true;
-            });
-            games.addView(item);
+            button("EDITAR GRÁFICOS (" + project.files.size() + " arquivos)", ORANGE, this::pick);
+            button("3. GERAR E INSTALAR", GREEN, this::buildAndInstall);
         }
-        cards.addView(games, spaced(0, 1));
-
-        LinearLayout device = panel(CYAN);
-        device.addView(text("Aparelho que o jogo vê  ›", 16, WHITE, true));
-        Profile p = profile();
-        device.addView(text(p.renderer == null ? "Real" : p.renderer
-                + "\nChip " + p.socModel
-                + (p.model == null ? "\nModelo: o seu" : "\nModelo " + p.model), 13, GRAY, false));
-        device.setOnClickListener(v -> chooseProfile());
-        cards.addView(device, spaced(0, 1));
-
-        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
-        getSystemService(ActivityManager.class).getMemoryInfo(memory);
-        LinearLayout real = panel(ORANGE);
-        real.addView(text("Seu aparelho real", 16, WHITE, true));
-        real.addView(text(Build.MODEL + String.format(Locale.US, "\nRAM %.1f GB",
-                memory.totalMem / (double) (1L << 30)) + "\nAndroid " + Build.VERSION.RELEASE,
-                13, GRAY, false));
-        cards.addView(real, spaced(0, 1));
-        page.addView(cards);
-    }
-
-    private ApplicationInfo current() {
-        for (ApplicationInfo app : clones) {
-            if (app.packageName.equals(selected)) return app;
-        }
-        return clones.isEmpty() ? null : clones.get(0);
-    }
-
-    private String label(ApplicationInfo app) {
-        try {
-            PackageManager pm = getPackageManager();
-            return pm.getApplicationInfo(app.packageName, 0).loadLabel(pm).toString();
-        } catch (PackageManager.NameNotFoundException e) {
-            return app.packageName;
+        String game = getPreferences(MODE_PRIVATE).getString("game", null);
+        if (game != null) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(game);
+            if (launch != null) button("▶ JOGAR", GREEN, () -> startActivity(launch));
         }
     }
 
-    private void addGame() {
-        if (busy) return;
-        PackageManager pm = getPackageManager();
-        List<ApplicationInfo> apps = new ArrayList<>();
-        for (ApplicationInfo app : pm.getInstalledApplications(0)) {
-            if ((app.flags & ApplicationInfo.FLAG_SYSTEM) == 0
-                    && !app.packageName.equals(getPackageName())) apps.add(app);
-        }
-        // Jogos primeiro, depois o resto em ordem alfabética.
-        apps.sort((a, b) -> {
-            boolean ga = a.category == ApplicationInfo.CATEGORY_GAME;
-            boolean gb = b.category == ApplicationInfo.CATEGORY_GAME;
-            if (ga != gb) return ga ? -1 : 1;
-            return label(a).compareToIgnoreCase(label(b));
-        });
-        String[] names = new String[apps.size()];
-        for (int i = 0; i < names.length; i++) names[i] = label(apps.get(i));
-        new AlertDialog.Builder(this)
-                .setTitle("Clonar para o DualSpace")
-                .setItems(names, (d, i) -> clone(apps.get(i).packageName))
-                .show();
-    }
-
-    private void clone(String packageName) {
-        busy = true;
-        render();
-        worker.execute(() -> {
-            String message;
-            try {
-                InstallResult result =
-                        BlackBoxCore.get().installPackageAsUser(packageName, USER);
-                message = result.success ? "Jogo adicionado" : "Falhou: " + result.msg;
-            } catch (RuntimeException e) {
-                message = "Falhou: " + e.getMessage();
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != 1 || result != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        work("Analisando o APK...", () -> {
+            File file = new File(getCacheDir(), "input.apk");
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 OutputStream out = new FileOutputStream(file)) {
+                ApkProject.copy(in, out);
             }
-            String shown = message;
-            runOnUiThread(() -> {
-                busy = false;
-                selected = packageName;
-                toast(shown);
-                refresh();
-            });
+            ApkProject loaded = new ApkProject(file);
+            runOnUiThread(() -> project = loaded);
+            return loaded.files.isEmpty()
+                    ? "Nenhuma configuração gráfica em texto foi encontrada neste APK."
+                    : loaded.files.size() + " arquivo(s) com ajustes de gráfico ou FPS.";
         });
     }
 
-    private void launch() {
-        ApplicationInfo app = current();
-        if (app == null || busy) {
-            toast("Adicione um jogo primeiro");
+    private void pick() {
+        String[] names = project.files.keySet().toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle("Arquivos de configuração")
+                .setItems(names, (d, i) -> edit(names[i])).show();
+    }
+
+    private void edit(String name) {
+        EditText editor = new EditText(this);
+        editor.setText(project.text(name));
+        editor.setTextSize(12);
+        new AlertDialog.Builder(this).setTitle(name).setView(editor)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    project.changes.put(name, editor.getText().toString());
+                    status = "Alteração guardada: " + name;
+                    render();
+                }).show();
+    }
+
+    private void buildAndInstall() {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
             return;
         }
-        toast("Abrindo " + label(app));
-        worker.execute(() -> {
-            try {
-                // Reinicia o clone para o perfil escolhido valer.
-                BlackBoxCore.get().stopPackage(app.packageName, USER);
-                if (!BlackBoxCore.get().launchApk(app.packageName, USER)) {
-                    toast("Não foi possível abrir este jogo");
+        work("Gerando e assinando...", () -> {
+            File apk = project.build(getCacheDir());
+            PackageInfo info = getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+            if (info == null) return "O APK gerado não pôde ser lido.";
+            getPreferences(MODE_PRIVATE).edit().putString("pending", info.packageName).apply();
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            int id = installer.createSession(new PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+            try (PackageInstaller.Session session = installer.openSession(id)) {
+                try (InputStream in = new java.io.FileInputStream(apk);
+                     OutputStream out = session.openWrite("base", 0, apk.length())) {
+                    ApkProject.copy(in, out);
+                    session.fsync(out);
                 }
-            } catch (RuntimeException e) {
-                toast("Erro ao abrir: " + e.getMessage());
+                Intent done = new Intent(this, MainActivity.class).setAction(INSTALL);
+                int flags = android.os.Build.VERSION.SDK_INT >= 31
+                        ? PendingIntent.FLAG_MUTABLE : 0;
+                session.commit(PendingIntent.getActivity(this, id, done, flags).getIntentSender());
             }
+            return "Confirme a instalação.";
         });
     }
 
-    private void confirmRemove(ApplicationInfo app) {
-        new AlertDialog.Builder(this)
-                .setTitle("Remover " + label(app) + "?")
-                .setMessage("Apaga o clone e os dados salvos dentro dele.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Remover", (d, w) -> worker.execute(() -> {
-                    BlackBoxCore.get().uninstallPackageAsUser(app.packageName, USER);
-                    runOnUiThread(this::refresh);
-                }))
-                .show();
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (!INSTALL.equals(intent.getAction())) return;
+        int code = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1);
+        if (code == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            startActivity((Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT));
+            return;
+        }
+        if (code == PackageInstaller.STATUS_SUCCESS) {
+            getPreferences(MODE_PRIVATE).edit().putString("game",
+                    getPreferences(MODE_PRIVATE).getString("pending", null)).apply();
+            status = "Instalado. Toque em JOGAR.";
+        } else {
+            status = "Não instalou: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                    + "\nSe o original está instalado, desinstale antes (os dados dele serão apagados).";
+        }
+        render();
     }
 
-    private void chooseProfile() {
-        String[] names = new String[Profile.ALL.length];
-        for (int i = 0; i < names.length; i++) names[i] = Profile.ALL[i].name;
-        new AlertDialog.Builder(this)
-                .setTitle("O jogo vai pensar que é...")
-                .setSingleChoiceItems(names, prefs().getInt("profile", 0), (d, i) -> {
-                    prefs().edit().putInt("profile", i).apply();
-                    d.dismiss();
-                    render();
-                })
-                .show();
+    private interface Job {
+        String run() throws Exception;
     }
 
-    private void about() {
-        new AlertDialog.Builder(this)
-                .setTitle("Ozos Prism 0.2")
-                .setMessage("Motor de virtualização: NewBlackbox (Apache 2.0), modificado.\n\n"
-                        + "Segure o nome de um jogo para remover o clone.\n"
-                        + "Trocar a GPU libera opções, mas não aumenta a potência do celular.")
-                .show();
+    private void work(String message, Job job) {
+        busy = true;
+        status = message;
+        render();
+        worker.execute(() -> {
+            String result;
+            try {
+                result = job.run();
+            } catch (Exception | OutOfMemoryError e) {
+                result = "Falhou: " + e;
+            }
+            String shown = result;
+            runOnUiThread(() -> {
+                busy = false;
+                status = shown;
+                render();
+            });
+        });
     }
 
-    private void toast(String message) {
-        runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
+    private void button(String value, int color, Runnable action) {
+        TextView view = label(value, 16, color);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(0xE6121218);
+        shape.setCornerRadius(dp(14));
+        shape.setStroke(dp(2), color);
+        view.setBackground(shape);
+        view.setPadding(dp(16), dp(14), dp(16), dp(14));
+        view.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, dp(10), 0, 0);
+        page.addView(view, params);
     }
 
-    private TextView tab(String value, View.OnClickListener click) {
-        TextView view = text(value, 14, WHITE, true);
-        view.setPadding(dp(12), dp(12), dp(12), dp(12));
-        view.setOnClickListener(click);
-        return view;
-    }
-
-    private TextView text(String value, int size, int color, boolean bold) {
+    private TextView label(String value, int size, int color) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        if (bold) view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
+        view.setGravity(android.view.Gravity.CENTER);
         return view;
-    }
-
-    private LinearLayout column() {
-        LinearLayout view = new LinearLayout(this);
-        view.setOrientation(LinearLayout.VERTICAL);
-        return view;
-    }
-
-    private LinearLayout row() {
-        LinearLayout view = new LinearLayout(this);
-        view.setGravity(Gravity.CENTER_VERTICAL);
-        return view;
-    }
-
-    private LinearLayout panel(int glow) {
-        LinearLayout view = column();
-        view.setBackground(shape(PANEL, (glow & 0x00FFFFFF) | 0x99000000));
-        view.setPadding(dp(18), dp(16), dp(18), dp(16));
-        return view;
-    }
-
-    private GradientDrawable shape(int fill, int stroke) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(dp(14));
-        shape.setStroke(dp(1), stroke);
-        return shape;
-    }
-
-    private LinearLayout.LayoutParams spaced(int width, float weight) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, -2, weight);
-        params.setMargins(dp(4), dp(8), dp(4), 0);
-        return params;
     }
 
     private int dp(int value) {

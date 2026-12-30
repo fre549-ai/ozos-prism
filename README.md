@@ -1,9 +1,7 @@
-# Ozos Prism 0.2
+# Ozos Prism 0.3 (APK Lab)
 
-DualSpace com troca de aparelho (modelo, chip e GPU em OpenGL ES e Vulkan).
+Abre um APK único (sem split), edita configurações de gráficos/FPS em texto dentro de `assets/`,
+assina de novo com uma chave do próprio aparelho, instala e mostra o botão Jogar.
+Não remove verificações de assinatura, licença ou integridade.
 
-O APK é gerado na aba Actions (artefato `OzosPrism-apk`). Somente arm64.
-
-Motor: fork LamPPKK/NewBlackbox (commit 6e6d901, Apache 2.0, ver `LICENSE-NewBlackbox`).
-Modificações: envio de logs removido, troca de aparelho configurável no lugar do
-perfil fixo, e suporte a APKs divididos em apps clonados.
+APK: aba Actions, artefato `OzosPrism-apk`.
